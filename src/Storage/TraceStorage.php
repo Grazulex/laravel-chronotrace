@@ -32,10 +32,7 @@ class TraceStorage
         $bundlePath = $this->getBundlePath($trace->traceId);
 
         // Créer le dossier temporaire pour le bundle
-        $tempDir = sys_get_temp_dir() . '/chronotrace_' . $trace->traceId;
-        if (! is_dir($tempDir)) {
-            mkdir($tempDir, 0755, true);
-        }
+        $tempDir = $this->createTempDirectory('chronotrace_');
 
         try {
             // 1. Créer le manifest principal
@@ -66,7 +63,7 @@ class TraceStorage
             return null;
         }
 
-        $tempDir = sys_get_temp_dir() . '/chronotrace_read_' . $traceId;
+        $tempDir = $this->createTempDirectory('chronotrace_read_');
 
         try {
             // Extraire le bundle
@@ -342,7 +339,7 @@ class TraceStorage
     private function createBundle(string $tempDir, string $bundlePath): void
     {
         $zip = new ZipArchive;
-        $tempZipPath = sys_get_temp_dir() . '/chronotrace_bundle_' . uniqid() . '.zip';
+        $tempZipPath = $this->createTempFile('chronotrace_bundle_');
 
         try {
             if ($zip->open($tempZipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
@@ -380,7 +377,7 @@ class TraceStorage
 
         if ($this->isS3Disk()) {
             // Pour S3, télécharger d'abord le fichier en local
-            $tempZipPath = sys_get_temp_dir() . '/chronotrace_extract_' . uniqid() . '.zip';
+            $tempZipPath = $this->createTempFile('chronotrace_extract_');
 
             try {
                 $zipContent = Storage::disk($this->disk)->get($bundlePath);
@@ -448,6 +445,34 @@ class TraceStorage
                 }
             }
         }
+    }
+
+    /**
+     * Create a private (0700), unpredictable working directory in the system temp dir
+     */
+    private function createTempDirectory(string $prefix): string
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $dir = sys_get_temp_dir() . '/' . $prefix . bin2hex(random_bytes(12));
+            if (@mkdir($dir, 0700)) {
+                return $dir;
+            }
+        }
+
+        throw new RuntimeException('Unable to create a temporary directory.');
+    }
+
+    /**
+     * Create a private (0600), unpredictable file in the system temp dir
+     */
+    private function createTempFile(string $prefix): string
+    {
+        $file = tempnam(sys_get_temp_dir(), $prefix);
+        if ($file === false) {
+            throw new RuntimeException('Unable to create a temporary file.');
+        }
+
+        return $file;
     }
 
     private function cleanupDirectory(string $dir): void
