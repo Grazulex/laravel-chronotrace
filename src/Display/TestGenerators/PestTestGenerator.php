@@ -6,15 +6,22 @@ namespace Grazulex\LaravelChronotrace\Display\TestGenerators;
 
 use Grazulex\LaravelChronotrace\Contracts\TestGeneratorInterface;
 use Grazulex\LaravelChronotrace\Models\TraceData;
+use InvalidArgumentException;
 
 /**
  * Générateur de tests Pest
  */
 class PestTestGenerator implements TestGeneratorInterface
 {
+    /**
+     * HTTP methods that map to a request helper of Laravel's testing API
+     */
+    private const array SUPPORTED_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head'];
+
     public function generate(TraceData $trace, string $outputPath): string
     {
-        $testFile = $outputPath . '/' . 'ChronoTrace_' . substr($trace->traceId, 0, 8) . '_Test.php';
+        $fileId = preg_replace('/[^A-Za-z0-9_-]/', '_', substr($trace->traceId, 0, 8)) ?? 'trace';
+        $testFile = $outputPath . '/' . 'ChronoTrace_' . $fileId . '_Test.php';
 
         // Créer le dossier si nécessaire
         if (! is_dir($outputPath)) {
@@ -34,15 +41,21 @@ class PestTestGenerator implements TestGeneratorInterface
 
     public function buildTestContent(TraceData $trace): string
     {
+        // Every value below comes from a recorded request: it is written as an escaped
+        // PHP literal (or a sanitized comment), never interpolated as code.
         $requestMethod = strtolower($trace->request->method);
+        if (! in_array($requestMethod, self::SUPPORTED_METHODS, true)) {
+            throw new InvalidArgumentException('Unsupported HTTP method in trace: ' . $this->toCommentText($trace->request->method));
+        }
+
         $requestUrl = $trace->request->url;
         $responseStatus = $trace->response->status;
-        $testName = "trace replay for {$trace->request->method} {$requestUrl}";
+        $testName = $this->toPhpString("trace replay for {$trace->request->method} {$requestUrl}");
 
         $testContent = "<?php\n\n";
         $testContent .= "/**\n";
         $testContent .= " * Generated Pest test from ChronoTrace\n";
-        $testContent .= " * Trace ID: {$trace->traceId}\n";
+        $testContent .= ' * Trace ID: ' . $this->toCommentText($trace->traceId) . "\n";
         $testContent .= ' * Generated at: ' . date('Y-m-d H:i:s') . "\n";
         $testContent .= " */\n\n";
 
@@ -52,7 +65,7 @@ class PestTestGenerator implements TestGeneratorInterface
         $testContent .= "use Illuminate\\Support\\Facades\\DB;\n\n";
 
         // Test principal
-        $testContent .= "it('{$testName}', function () {\n";
+        $testContent .= "it({$testName}, function () {\n";
 
         // Setup des données si POST/PUT/PATCH
         if (in_array(strtoupper($requestMethod), ['POST', 'PUT', 'PATCH']) && $trace->request->input !== []) {
@@ -67,7 +80,7 @@ class PestTestGenerator implements TestGeneratorInterface
         }
 
         // Requête HTTP
-        $testContent .= "    \$response = \$this->{$requestMethod}('{$urlPath}'";
+        $testContent .= "    \$response = \$this->{$requestMethod}(" . $this->toPhpString($urlPath);
 
         if (in_array(strtoupper($requestMethod), ['POST', 'PUT', 'PATCH']) && $trace->request->input !== []) {
             $testContent .= ', $requestData';
@@ -99,7 +112,7 @@ class PestTestGenerator implements TestGeneratorInterface
             if (in_array(strtolower((string) $header), ['content-type', 'location', 'cache-control'])) {
                 $headerValue = $this->getFirstHeaderValue($value);
                 if ($headerValue !== 'unknown' && $headerValue !== '') {
-                    $testContent .= "    \$response->assertHeader('{$header}', '{$headerValue}');\n";
+                    $testContent .= '    $response->assertHeader(' . $this->toPhpString((string) $header) . ', ' . $this->toPhpString($headerValue) . ");\n";
                 }
             }
         }
@@ -117,8 +130,9 @@ class PestTestGenerator implements TestGeneratorInterface
                 if (is_array($cacheOp) && isset($cacheOp['type']) && $cacheOp['type'] === 'hit' && isset($cacheOp['key'])) {
                     $cacheKey = is_scalar($cacheOp['key']) ? (string) $cacheOp['key'] : 'unknown';
                     if ($cacheKey !== 'unknown') {
-                        $testContent .= "    // Cache key '{$cacheKey}' should exist if reproduced\n";
-                        $testContent .= "    // expect(Cache::has('{$cacheKey}'))->toBeTrue();\n";
+                        $cacheKey = $this->toPhpString($this->toCommentText($cacheKey));
+                        $testContent .= "    // Cache key {$cacheKey} should exist if reproduced\n";
+                        $testContent .= "    // expect(Cache::has({$cacheKey}))->toBeTrue();\n";
                     }
                 }
             }
@@ -131,13 +145,32 @@ class PestTestGenerator implements TestGeneratorInterface
             $maxDuration = $trace->response->duration * 2;
             $testContent .= "it('performs within acceptable time limits', function () {\n";
             $testContent .= "    \$start = microtime(true);\n";
-            $testContent .= "    \$this->{$requestMethod}('{$urlPath}');\n";
+            $testContent .= "    \$this->{$requestMethod}(" . $this->toPhpString($urlPath) . ");\n";
             $testContent .= "    \$duration = microtime(true) - \$start;\n";
             $testContent .= "    expect(\$duration)->toBeLessThan({$maxDuration}); // Request should not take too long\n";
             $testContent .= "})->uses(Tests\\TestCase::class);\n";
         }
 
         return $testContent;
+    }
+
+    /**
+     * Export a string as a single-quoted PHP literal
+     */
+    private function toPhpString(string $value): string
+    {
+        return var_export($value, true);
+    }
+
+    /**
+     * Make a value safe to write inside a PHP comment: single line, printable ASCII,
+     * and unable to close the comment or the PHP block
+     */
+    private function toCommentText(string $value): string
+    {
+        $value = preg_replace('/[^\x20-\x7E]/', '?', $value) ?? '';
+
+        return str_replace(['?>', '*/'], ['? >', '* /'], $value);
     }
 
     /**

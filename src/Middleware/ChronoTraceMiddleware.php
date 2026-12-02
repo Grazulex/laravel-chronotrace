@@ -27,7 +27,7 @@ class ChronoTraceMiddleware
     {
         // Debug: Toujours logger que le middleware est appelé
         if (config('chronotrace.debug', false)) {
-            error_log("ChronoTrace Middleware: Called for {$request->method()} {$request->fullUrl()}");
+            error_log("ChronoTrace Middleware: Called for {$request->method()} /{$request->path()}");
         }
 
         // Vérifier si ChronoTrace est activé
