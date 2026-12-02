@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Grazulex\LaravelChronotrace\Listeners;
 
+use Grazulex\LaravelChronotrace\Services\PIIScrubber;
 use Grazulex\LaravelChronotrace\Services\TraceRecorder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
@@ -15,9 +16,14 @@ use Illuminate\Database\Events\TransactionRolledBack;
  */
 class DatabaseEventListener
 {
+    private readonly PIIScrubber $scrubber;
+
     public function __construct(
-        private readonly TraceRecorder $traceRecorder
-    ) {}
+        private readonly TraceRecorder $traceRecorder,
+        ?PIIScrubber $scrubber = null,
+    ) {
+        $this->scrubber = $scrubber ?? app(PIIScrubber::class);
+    }
 
     /**
      * Capture l'exécution des requêtes SQL
@@ -31,7 +37,10 @@ class DatabaseEventListener
         $this->traceRecorder->addCapturedData('database', [
             'type' => 'query',
             'sql' => $event->sql,
-            'bindings' => $event->bindings,
+            'bindings' => array_map(
+                fn (mixed $binding): mixed => is_string($binding) ? $this->scrubber->scrubString($binding) : $binding,
+                $event->bindings
+            ),
             'time' => $event->time,
             'connection' => $event->connectionName,
             'timestamp' => microtime(true),

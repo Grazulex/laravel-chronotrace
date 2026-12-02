@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Grazulex\LaravelChronotrace\Listeners;
 
+use Grazulex\LaravelChronotrace\Services\PIIScrubber;
 use Grazulex\LaravelChronotrace\Services\TraceRecorder;
 use Illuminate\Http\Client\Events\ConnectionFailed;
 use Illuminate\Http\Client\Events\RequestSending;
@@ -14,9 +15,14 @@ use Illuminate\Http\Client\Events\ResponseReceived;
  */
 class HttpEventListener
 {
+    private readonly PIIScrubber $scrubber;
+
     public function __construct(
-        private readonly TraceRecorder $traceRecorder
-    ) {}
+        private readonly TraceRecorder $traceRecorder,
+        ?PIIScrubber $scrubber = null,
+    ) {
+        $this->scrubber = $scrubber ?? app(PIIScrubber::class);
+    }
 
     /**
      * Capture l'envoi de requêtes HTTP
@@ -79,21 +85,7 @@ class HttpEventListener
      */
     private function scrubUrl(string $url): string
     {
-        // Masquer les tokens dans les URLs
-        $patterns = [
-            '/([?&])token=([^&]+)/' => '$1token=[SCRUBBED]',
-            '/([?&])api_key=([^&]+)/' => '$1api_key=[SCRUBBED]',
-            '/([?&])access_token=([^&]+)/' => '$1access_token=[SCRUBBED]',
-        ];
-
-        foreach ($patterns as $pattern => $replacement) {
-            $result = preg_replace($pattern, $replacement, $url);
-            if ($result !== null) {
-                $url = $result;
-            }
-        }
-
-        return $url;
+        return $this->scrubber->scrubUrl($url);
     }
 
     /**
@@ -105,21 +97,7 @@ class HttpEventListener
      */
     private function scrubHeaders(array $headers): array
     {
-        $sensitiveHeaders = [
-            'authorization',
-            'x-api-key',
-            'x-auth-token',
-            'cookie',
-            'set-cookie',
-        ];
-
-        $scrubbed = [];
-        foreach ($headers as $name => $value) {
-            $lowerName = strtolower($name);
-            $scrubbed[$name] = in_array($lowerName, $sensitiveHeaders, true) ? '[SCRUBBED]' : $value;
-        }
-
-        return $scrubbed;
+        return $this->scrubber->scrubHeaders($headers);
     }
 
     /**

@@ -159,7 +159,7 @@ class TraceRecorder
     private function captureRequest(Request $request): TraceRequest
     {
         // Scrubber appliqué ici pour éviter de stocker des données sensibles
-        $headers = $this->scrubber->scrubArray($request->headers->all());
+        $headers = $this->scrubber->scrubHeaders($request->headers->all());
         $input = $this->scrubber->scrubArray($request->input());
 
         // Capturer la session en toute sécurité
@@ -174,9 +174,9 @@ class TraceRecorder
 
         return new TraceRequest(
             method: $request->method(),
-            url: $request->fullUrl(),
+            url: $this->scrubber->scrubUrl($request->fullUrl()),
             headers: $headers,
-            query: $request->query->all(),
+            query: $this->scrubber->scrubArray($request->query->all()),
             input: $input,
             files: $this->captureFiles($request),
             user: $this->captureUser($request),
@@ -201,11 +201,11 @@ class TraceRecorder
             $content = substr($content, 0, $maxContentSize) . '[... truncated]';
         }
 
-        $scrubbedContent = $this->scrubber->scrubString($content);
+        $scrubbedContent = $this->scrubber->scrubContent($content);
 
         return new TraceResponse(
             status: $response->getStatusCode(),
-            headers: $response->headers->all(),
+            headers: $this->scrubber->scrubHeaders($response->headers->all()),
             content: $scrubbedContent,
             duration: $duration,
             memoryUsage: $memoryUsage,
@@ -369,10 +369,11 @@ class TraceRecorder
     {
         $exceptionData = [
             'class' => $exception::class,
-            'message' => $exception->getMessage(),
+            // Messages may embed user data (e.g. SQL with bindings of a QueryException)
+            'message' => $this->scrubber->scrubString($exception->getMessage()),
             'file' => $exception->getFile(),
             'line' => $exception->getLine(),
-            'trace' => $exception->getTraceAsString(),
+            'trace' => $this->scrubber->scrubString($exception->getTraceAsString()),
         ];
 
         $result = json_encode($exceptionData, JSON_PRETTY_PRINT);
