@@ -38,7 +38,7 @@ function calledFunctions(string $code): array
 
     return array_values(array_map(
         fn (array $token): string => $token[1],
-        array_filter($tokens, fn ($token): bool => is_array($token) && $token[0] === T_STRING),
+        array_filter($tokens, fn (string|array $token): bool => is_array($token) && $token[0] === T_STRING),
     ));
 }
 
