@@ -84,7 +84,7 @@ it('masks the query string, response cookies, JSON response body and SQL binding
 
 it('masks sensitive outgoing HTTP headers and query parameters using the configured fields', function (): void {
     Http::fake(['*' => Http::response('ok')]);
-    Route::middleware(['web', ChronoTraceMiddleware::class])->get('/outgoing', function () {
+    Route::middleware(['web', ChronoTraceMiddleware::class])->get('/outgoing', function (): void {
         Http::withHeaders(['PRIVATE-TOKEN' => 'gitlab-value', 'Accept' => 'text/plain'])
             ->get('https://api.example.com/v1?Token=upper-value&client_secret=cs-value&page=1');
 
