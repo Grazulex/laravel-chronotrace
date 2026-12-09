@@ -5,6 +5,7 @@ use Grazulex\LaravelChronotrace\Models\TraceData;
 use Grazulex\LaravelChronotrace\Models\TraceRequest;
 use Grazulex\LaravelChronotrace\Models\TraceResponse;
 use Grazulex\LaravelChronotrace\Storage\TraceStorage;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 
 function storeListableTrace(string $traceId, string $environment, string $method, string $url, int $storedAt): void
@@ -147,12 +148,17 @@ it('warns when no trace matches the filters', function (): void {
 });
 
 it('outputs traces as JSON', function (): void {
-    $this->artisan('chronotrace:list', ['--format' => 'json', '--environment' => 'staging'])
-        ->doesntExpectOutput('Listing stored traces...')
-        ->expectsOutputToContain('"trace_id": "ct_users_mid"')
-        ->expectsOutputToContain('"created_at": "' . date('c', $this->now - 3 * 86400) . '"')
-        ->doesntExpectOutputToContain('ct_orders_new')
-        ->assertExitCode(0);
+    // The JSON is written in one call and a PendingCommand matches at most one
+    // expected substring per write, so check the decoded output instead.
+    $exitCode = Artisan::call('chronotrace:list', ['--format' => 'json', '--environment' => 'staging']);
+    $traces = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($exitCode)->toBe(0)
+        ->and($traces)->toHaveCount(1)
+        ->and($traces[0])->toHaveKeys(['trace_id', 'path', 'size', 'created_at'])
+        ->and($traces[0]['trace_id'])->toBe('ct_users_mid')
+        ->and($traces[0]['size'])->toBeInt()
+        ->and($traces[0]['created_at'])->toBe(date('c', $this->now - 3 * 86400));
 });
 
 it('outputs an empty JSON array when nothing matches', function (): void {
