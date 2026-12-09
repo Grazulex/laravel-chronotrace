@@ -142,6 +142,63 @@ class TraceStorage
     }
 
     /**
+     * Read the manifest of a stored bundle without extracting it
+     *
+     * @param  string  $bundlePath  The bundle path as returned in the "path" key of list()
+     *
+     * @return array<mixed>|null The decoded manifest, or null when it cannot be read
+     */
+    public function readManifest(string $bundlePath): ?array
+    {
+        try {
+            if (! Storage::disk($this->disk)->exists($bundlePath)) {
+                return null;
+            }
+
+            $tempZipPath = null;
+            if ($this->isS3Disk()) {
+                $content = Storage::disk($this->disk)->get($bundlePath);
+                if ($content === null) {
+                    return null;
+                }
+
+                $tempZipPath = $this->createTempFile('chronotrace_manifest_');
+                file_put_contents($tempZipPath, $content);
+                $zipPath = $tempZipPath;
+            } else {
+                $zipPath = Storage::disk($this->disk)->path($bundlePath);
+            }
+
+            try {
+                $zip = new ZipArchive;
+                if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
+                    return null;
+                }
+
+                try {
+                    $manifestContent = $zip->getFromName('manifest.json');
+                } finally {
+                    $zip->close();
+                }
+            } finally {
+                if ($tempZipPath !== null && file_exists($tempZipPath)) {
+                    unlink($tempZipPath);
+                }
+            }
+
+            if (! is_string($manifestContent)) {
+                return null;
+            }
+
+            $manifest = json_decode($manifestContent, true);
+
+            return is_array($manifest) ? $manifest : null;
+        } catch (Exception) {
+            return null;
+        }
+    }
+
+    /**
      * Supprime une trace
      */
     public function delete(string $traceId): bool
