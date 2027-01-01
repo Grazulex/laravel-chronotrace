@@ -3,35 +3,30 @@
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
-use Rector\Set\ValueObject\LevelSetList;
+use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Set\ValueObject\SetList;
 use Rector\TypeDeclaration\Rector\ArrowFunction\AddArrowFunctionReturnTypeRector;
 
-return static function (RectorConfig $rectorConfig): void {
-    $rectorConfig->paths([
+return RectorConfig::configure()
+    ->withPaths([
         __DIR__ . '/src',
         __DIR__ . '/tests',
-    ]);
-
-    // Define what rule sets will be applied
-    $rectorConfig->sets([
-        LevelSetList::UP_TO_PHP_83,
+    ])
+    ->withPhpSets()
+    ->withSets([
         SetList::CODE_QUALITY,
         SetList::DEAD_CODE,
         SetList::TYPE_DECLARATION,
         SetList::PRIVATIZATION,
-    ]);
-
-    // Skip some rules or files
-    $rectorConfig->skip([
+    ])
+    ->withSkip([
+        // Class names in strings are fixtures, printed messages or generated code:
+        // rewriting them hurts readability and can drop the leading backslash.
+        StringClassNameToClassConstantRector::class,
         // Skip specific rules
         // \Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPromotedPropertyRector::class,
         AddArrowFunctionReturnTypeRector::class => [
             __DIR__ . '/tests',
         ],
-    ]);
-
-    // Auto-import fully qualified class names
-    $rectorConfig->importNames();
-    $rectorConfig->importShortClasses();
-};
+    ])
+    ->withImportNames(removeUnusedImports: false);

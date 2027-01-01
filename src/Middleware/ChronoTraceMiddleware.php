@@ -135,12 +135,6 @@ class ChronoTraceMiddleware
 
         $currentRoute = $request->path();
 
-        foreach ($targetRoutes as $pattern) {
-            if (is_string($pattern) && fnmatch($pattern, $currentRoute)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($targetRoutes, fn ($pattern): bool => is_string($pattern) && fnmatch($pattern, $currentRoute));
     }
 }

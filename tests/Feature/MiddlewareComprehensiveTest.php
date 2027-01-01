@@ -35,7 +35,7 @@ class MiddlewareComprehensiveTest extends TestCase
         // Routes de test
         Route::get('/test-get', fn () => response()->json(['test' => 'get']));
         Route::post('/test-post', fn () => response()->json(['test' => 'post']));
-        Route::get('/test-error', function (): void {
+        Route::get('/test-error', function (): never {
             throw new Exception('Test error');
         });
         Route::get('/test-slow', function () {

@@ -204,12 +204,6 @@ class PIIScrubber
     {
         $lowerFieldName = strtolower($fieldName);
 
-        foreach ($this->scrubFields as $scrubField) {
-            if (is_string($scrubField) && str_contains($lowerFieldName, strtolower($scrubField))) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($this->scrubFields, fn ($scrubField): bool => is_string($scrubField) && str_contains($lowerFieldName, strtolower($scrubField)));
     }
 }
