@@ -35,7 +35,7 @@ class MiddlewareIntegrationTest extends TestCase
         // Définir des routes de test
         Route::get('/test', fn () => response()->json(['message' => 'Hello World']))->name('test.hello');
 
-        Route::get('/test/error', function (): void {
+        Route::get('/test/error', function (): never {
             throw new Exception('Test error');
         })->name('test.error');
 

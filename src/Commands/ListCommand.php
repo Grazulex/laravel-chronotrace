@@ -154,13 +154,7 @@ class ListCommand extends Command
             $method = is_string($request['method'] ?? null) ? $request['method'] : '';
             $url = is_string($request['url'] ?? null) ? $request['url'] : '';
 
-            foreach ([$traceId, $method, $url, trim("{$method} {$url}")] as $haystack) {
-                if ($haystack !== '' && stripos($haystack, $filter) !== false) {
-                    return true;
-                }
-            }
-
-            return false;
+            return array_any([$traceId, $method, $url, trim("{$method} {$url}")], fn (string $haystack): bool => $haystack !== '' && stripos($haystack, $filter) !== false);
         }
 
         return true;
@@ -241,8 +235,8 @@ class ListCommand extends Command
 
         try {
             return Carbon::parse($value)->getTimestamp();
-        } catch (Exception) {
-            throw new Exception("Invalid --{$name} date \"{$value}\".");
+        } catch (Exception $e) {
+            throw new Exception("Invalid --{$name} date \"{$value}\".", previous: $e);
         }
     }
 }

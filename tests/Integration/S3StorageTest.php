@@ -96,13 +96,7 @@ class S3StorageTest extends TestCase
         $this->assertGreaterThanOrEqual(3, count($listed));
 
         foreach ($traces as $bundlePath) {
-            $found = false;
-            foreach ($listed as $listedTrace) {
-                if (str_contains((string) $listedTrace['path'], basename($bundlePath, '.zip'))) {
-                    $found = true;
-                    break;
-                }
-            }
+            $found = array_any($listed, fn ($listedTrace) => str_contains((string) $listedTrace['path'], basename($bundlePath, '.zip')));
             $this->assertTrue($found, "Trace {$bundlePath} should be in the list");
         }
     }
