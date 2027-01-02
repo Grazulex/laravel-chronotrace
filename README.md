@@ -54,7 +54,7 @@ composer require --dev grazulex/laravel-chronotrace
 ```
 
 **Requirements:**
-- PHP 8.4+
+- PHP 8.4+ (8.4, 8.5 and 8.6 are tested; 8.6 requires Laravel 13)
 - Laravel 12.x / 13.x
 
 ---
